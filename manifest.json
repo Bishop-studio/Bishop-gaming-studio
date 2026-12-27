@@ -1,0 +1,16 @@
+{
+  "name": "Bishop Studio",
+  "short_name": "Bishop Studio",
+  "description": "Bishop Studio의 웹 게임 모음 - 골목스타즈, 호계동 GTA, 말빨 편의점 24시, 체스 한판, 홈플레이트",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
