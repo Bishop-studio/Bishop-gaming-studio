@@ -1,7 +1,7 @@
 {
   "name": "Bishop gaming studio",
   "short_name": "Bishop gaming studio",
-  "description": "Bishop gaming studio의 웹 게임 모음 - 골목스타즈, 호계동 GTA, 말빨 편의점 24시, 체스 한판, 홈플레이트",
+  "description": "Bishop gaming studio의 웹 게임 모음 - 골목스타즈, 호계동 GTA, 말빨 편의점 24시, 체스 한판, 홈플레이트, 호계동 소개팅",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
