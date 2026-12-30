@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <title>Bishop gaming studio</title>
-<meta name="description" content="Bishop gaming studio의 웹 게임 모음 - 골목스타즈, 호계동 GTA, 말빨 편의점 24시, 체스 한판, 홈플레이트, 호계동 소개팅">
+<meta name="description" content="Bishop gaming studio의 웹 게임 모음 - 철의 전선, 골목스타즈, 호계동 GTA, 말빨 편의점 24시, 체스 한판, 홈플레이트, 호계동 소개팅">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="icon-192.png">
@@ -203,6 +203,16 @@
   </header>
 
   <div id="grid">
+    <div class="card" data-src="iron-front.html" data-title="철의 전선">
+      <div class="thumb" style="background-image:url('thumb-iron-front.jpg')"></div>
+      <div class="body">
+        <span class="tag">전략 시뮬레이션</span>
+        <h3>철의 전선</h3>
+        <p>나폴레옹 전쟁부터 제2차 세계대전까지, 원하는 시대의 세계 정세 속에서 국가를 이끄는 전략 시뮬레이션.</p>
+        <div class="play">▶ 플레이하기</div>
+      </div>
+    </div>
+
     <div class="card" data-src="alley-brawl.html" data-title="골목스타즈">
       <div class="thumb" style="background-image:url('thumb-alley-brawl.jpg')"></div>
       <div class="body">
@@ -297,6 +307,8 @@
       titleEl.textContent = title;
       frame.src = src;
       playView.classList.add('open');
+      menuBtn.style.display = 'none';
+      sideMenuOverlay.classList.remove('open');
       history.pushState({ game: src }, '', '#' + src);
     });
   });
@@ -304,6 +316,7 @@
   function closeGame(push){
     playView.classList.remove('open');
     frame.src = '';
+    menuBtn.style.display = '';
     if(push) history.pushState({}, '', location.pathname);
   }
 
