@@ -1,6 +1,11 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>홈플레이트</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="claude:search" content="타이밍에 맞춰 스윙하는 3D 야구 타격 게임. 투수가 포심(뱀직구)/스위퍼/체인지업/라이징 패스트볼 네 가지 구종을 실제로 와인드업해서 던지고, 타자가 3D로 스윙한다. 타이밍이 좋을수록 홈런·장타 확률이 올라가는 확률형 타격 시스템이며, 안타·2루타·3루타·홈런마다 100/200/300/400점을 얻는 점수 시스템이 있다. 3이닝 또는 9이닝 중 경기 길이를 고를 수 있고, 최종 점수의 10분의 1을 코인으로 지급받아 상점에서 10초간 공을 느리게 보여주는 슬로우모션 아이템을 구매할 수 있다. 전광판과 관중석이 있는 밤 야외 경기장 배경의 미니 야구 게임으로, 모바일 프로야구 게임과 비슷하다.">
+<meta name="claude:search" content="타이밍에 맞춰 스윙하는 3D 야구 타격 게임. 투수가 포심(뱀직구)/스위퍼/체인지업/라이징 패스트볼 네 가지 구종을 실제로 와인드업해서 던지고, 타자가 3D로 스윙한다. 타이밍이 좋을수록 홈런·장타 확률이 올라가는 확률형 타격 시스템이며, 안타·2루타·3루타·홈런마다 100/200/300/400점을 얻는 점수 시스템이 있다. 9이닝 경기이고, 최종 점수의 10분의 1을 코인으로 지급받아 상점에서 10초간 공을 느리게 보여주는 슬로우모션 아이템을 구매할 수 있다. 전광판과 관중석이 있는 밤 야외 경기장 배경의 미니 야구 게임으로, 모바일 프로야구 게임과 비슷하다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;500;600;700;800&display=swap">
@@ -218,25 +223,6 @@
   .overlay .stat small{ color:var(--muted); font-size:10px; letter-spacing:.06em; text-transform:uppercase; }
   .flavor{ color: var(--hit); font-weight:700; font-size: 13px; }
 
-  .inning-choice{ display:flex; gap:8px; }
-  button.inning-opt{
-    font-family: var(--font-display);
-    font-size: 11px;
-    color: var(--muted);
-    background: rgba(255,255,255,.05);
-    border: 1.5px solid var(--panel-border);
-    border-radius: 999px;
-    padding: 9px 18px;
-    cursor:pointer;
-    transition: background .15s ease, color .15s ease, border-color .15s ease;
-  }
-  button.inning-opt.selected{
-    color:#1a1200;
-    background: linear-gradient(180deg, #ffdb70, var(--accent));
-    border-color: var(--accent);
-  }
-  button.inning-opt:active{ transform: translateY(1px); }
-
   .inning-banner{
     font-family: var(--font-display);
     font-size: 14px;
@@ -392,6 +378,8 @@
   }
   .slowmo-banner.show{ opacity:1; }
 </style>
+</head>
+<body>
 
 <div class="app">
   <h1 class="title">HOME PLATE</h1>
@@ -441,11 +429,7 @@
     <div class="result-pop" id="resultPop"><span id="resultText"></span></div>
     <div class="overlay" id="startOverlay">
       <h2>HOME PLATE</h2>
-      <p>공이 날아오는 타이밍에 맞춰<br>스페이스바 또는 아래 스윙 버튼을 누르세요.<br>타이밍이 좋을수록 장타 확률이 올라갑니다. 선택한 이닝 동안 최대한 많이 득점하세요.</p>
-      <div class="inning-choice" id="inningChoice">
-        <button type="button" class="inning-opt" id="inningOpt3" data-innings="3">3이닝</button>
-        <button type="button" class="inning-opt selected" id="inningOpt9" data-innings="9">9이닝</button>
-      </div>
+      <p>공이 날아오는 타이밍에 맞춰<br>스페이스바 또는 아래 스윙 버튼을 누르세요.<br>타이밍이 좋을수록 장타 확률이 올라갑니다. 9이닝 동안 최대한 많이 득점하세요.</p>
       <button class="primary" id="startBtn">경기 시작</button>
       <button class="ghost" id="shopOpenBtn">상점</button>
     </div>
@@ -474,7 +458,6 @@
       </div>
       <p class="flavor" id="flavorText"></p>
       <button class="primary" id="restartBtn">다시 하기</button>
-      <button class="ghost" id="mainMenuBtn">메인 화면으로</button>
     </div>
     <div class="inning-banner" id="inningBanner" style="position:absolute; top:10px; left:0; right:0; text-align:center;"></div>
     <div class="slowmo-banner" id="slowmoBanner">슬로우 모션 작동 중</div>
@@ -579,14 +562,6 @@ window.addEventListener('error', function(e){
   var endOverlay = document.getElementById('endOverlay');
   var startBtn = document.getElementById('startBtn');
   var restartBtn = document.getElementById('restartBtn');
-  var mainMenuBtn = document.getElementById('mainMenuBtn');
-  var inningOptBtns = document.querySelectorAll('.inning-opt');
-  inningOptBtns.forEach(function(btn){
-    btn.addEventListener('click', function(){
-      MAX_INNINGS = parseInt(btn.getAttribute('data-innings'), 10) || 9;
-      inningOptBtns.forEach(function(b){ b.classList.toggle('selected', b === btn); });
-    });
-  });
   var swingBtn = document.getElementById('swingBtn');
   var inningBanner = document.getElementById('inningBanner');
   var finalRuns = document.getElementById('finalRuns');
@@ -1501,14 +1476,8 @@ window.addEventListener('error', function(e){
     slowmoBanner.classList.add('show');
   }
 
-  function goToMain(){
-    endOverlay.hidden = true;
-    startOverlay.hidden = false;
-  }
-
   startBtn.addEventListener('click', startGame);
   restartBtn.addEventListener('click', startGame);
-  mainMenuBtn.addEventListener('click', goToMain);
   swingBtn.addEventListener('click', function(e){ e.preventDefault(); trySwing(); });
   slowmoBtn.addEventListener('click', function(e){ e.preventDefault(); activateSlowMo(); });
   shopOpenBtn.addEventListener('click', function(){
@@ -1577,3 +1546,5 @@ window.addEventListener('error', function(e){
   }
 })();
 </script>
+</body>
+</html>
