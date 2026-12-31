@@ -2260,7 +2260,7 @@ const Combat = {
     if (!b) {
       b = { id: S.nid++, target: tid, att: nid, day: S.day, p: 0.5, edge: this.roll() };
       S.battles.push(b);
-      if (t.owner === S.player) { UI.toast(DATA.T[tid].name + ' 피습! ' + DATA.nations[nid].short + '군 공격' + (Loop.speed > 1 ? ' (속도를 1x로 늦췄습니다)' : ''), 'bad'); Loop.speed = 1; Sfx.play('warn'); }
+      if (t.owner === S.player) { UI.toast(DATA.T[tid].name + ' 피습! ' + DATA.nations[nid].short + '군 공격', 'bad'); Sfx.play('warn'); }
       if (nid === S.player || t.owner === S.player) Sfx.play('battle');
     }
     for (const d of list) { d.battle = b.id; d.path = []; d.prog = 0; }
