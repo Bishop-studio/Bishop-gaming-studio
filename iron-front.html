@@ -1612,7 +1612,7 @@ const MODES = {
     KOR: { diff: '보통', war: 1.6, desc: '작지만 강한 군대와 공업력을 가진 나라. 서울이 국경과 가까우니 휴전선 방어를 굳히고 미국과의 동맹을 활용하세요.' },
     USA: { diff: '쉬움', war: 1.4, desc: '세계 최대의 경제력과 나토, 아시아 동맹망을 가진 나라. 대서양과 태평양 두 방면에 힘을 나눠야 합니다.' },
     CHN: { diff: '쉬움', war: 1.3, desc: '가장 큰 군대와 거대한 공업력을 가진 나라. 긴 해안과 여러 이웃을 동시에 살펴야 합니다.' },
-    RUS: { diff: '보통', war: 1.2, desc: '우크라이나와 전쟁 중인 상태로 시작하지만, 전선은 1년 동안 교착되어 있습니다. 넓은 영토를 지키면서 나토와의 전선에 대비해야 합니다.' },
+    RUS: { diff: '보통', war: 1.2, desc: '우크라이나와 전쟁 중인 상태로 시작하지만, 전선은 처음 한 달가량 교착되어 있습니다. 넓은 영토를 지키면서 나토와의 전선에 대비해야 합니다.' },
     GBR: { diff: '보통', war: 1.6, desc: '나토의 섬나라. 병력은 적지만 동맹국이 많습니다. 유럽 대륙의 전선을 지원하세요.' },
     FRA: { diff: '보통', war: 1.6, desc: '유럽 서쪽의 군사 강국. 나토 동맹국 뒤에서 힘을 모아 전선에 보낼 수 있습니다.' },
     GER: { diff: '보통', war: 1.6, desc: '유럽 최대의 공업국. 군대는 작지만 공장이 많으니 빠르게 재무장하세요.' },
@@ -1634,13 +1634,14 @@ const MODES = {
     NOR: { diff: '보통', desc: '긴 해안과 험한 산을 가진 나토 국가. 병력은 적지만 산악이 방패가 됩니다. 북쪽 끝에서 러시아와 맞닿아 있습니다.' }
   },
   /* 우크라이나의 총력 방어. navy가 있으면 AI가 수도 수비대를 남긴다 */
-  elite: { UKR: 1.6 }, /* 교착된 전선: day일까지 두 나라의 AI는 서로 공격하지 않는다 (플레이어는 언제든 공격할 수 있다) */
-  hold: { day: 365, pair: ['RUS', 'UKR'] }, eliteName: '총력 방어', navy: {},
+  brisk: 5, late: 0.25, probe: 45,
+  elite: { UKR: 2.1, POL: 1.5, FIN: 1.5, EST: 1.5, LVA: 1.5, LTU: 1.5, NOR: 1.5, ROM: 1.4, TWN: 1.4 }, /* 교착된 전선: day일까지 두 나라의 AI는 서로 공격하지 않는다 (플레이어는 언제든 공격할 수 있다) */
+  hold: { day: 30, pair: ['RUS', 'UKR'] }, eliteName: '총력 방어', navy: {},
   blocs: { NAT: '나토', EAS: '동방 진영 (가상)' },
   wars: [['RUS', 'UKR']],
   pacts: [['JPN', 'USA'], ['KOR', 'USA'], ['AUS', 'USA'], ['PHL', 'USA'], ['AUS', 'NZL'], ['PAK', 'SAU']],
   /* 모두 지어낸 전개다. [시작일(2026-01-01 기준), 공격국, 대상국] */
-  aims: [[240, 'CHN', 'TWN'], [330, 'PRK', 'KOR'], [400, 'USA', 'IRN'], [470, 'RUS', 'EST'], [540, 'CHN', 'JPN']]
+  aims: [[30, 'CHN', 'TWN'], [60, 'PRK', 'KOR'], [90, 'RUS', 'EST'], [120, 'USA', 'IRN'], [150, 'CHN', 'JPN']]
   }
 };
 const DATA = {
@@ -2313,10 +2314,11 @@ const Diplo = {
 
   /* 나라 이름을 셋까지만 적고 나머지는 수로 줄인다 */
   few(l) { return l.slice(0, 3).map(x => DATA.nations[x].short).join(', ') + (l.length > 3 ? ' 외 ' + (l.length - 3) + '개국' : ''); },
-  declare(a, b) {
+  /* plan: 정해진 전개에 따른 개전은 정치력이 모자라도 제때 일어난다 */
+  declare(a, b, plan) {
     const A = S.nations[a], B = S.nations[b];
-    if (!A || !B || a === b || !A.alive || !B.alive || this.atWar(a, b) || this.napLeft(a, b) > 0 || A.pp < this.warCost(A)) return false;
-    A.pp -= this.warCost(A);
+    if (!A || !B || a === b || !A.alive || !B.alive || this.atWar(a, b) || this.napLeft(a, b) > 0 || (!plan && A.pp < this.warCost(A))) return false;
+    A.pp = Math.max(0, A.pp - this.warCost(A));
     const join = this.callers(a, b);
     for (const o of [B, ...join]) {
       S.wars[this.key(a, o.id)] = { start: S.day, last: S.day };
@@ -2487,7 +2489,9 @@ const AI = {
     if (!n.alive || n.id === S.player) return;
     this.focus(n);
     if ((S.day + idx) % 3 === 0) { this.build(n); this.train(n); }
-    this.attack(n, (S.day + idx * 5) % DIFFS[S.diff].every === 0);
+    /* AI끼리의 전선은 모드의 brisk일마다 움직이고, 플레이어를 노리는 공격만 난이도의 느린 간격을 따른다 */
+    const full = (S.day + idx * 5) % DIFFS[S.diff].every === 0, q = MODES[DATA.mode].brisk;
+    this.attack(n, full || (!!q && (S.day + idx) % q === 0), !full);
     if ((S.day + idx) % (Diplo.enemies(n.id).length ? 4 : 8) === 0) this.deploy(n);
     if ((S.day + idx * 2) % 10 === 0) this.diplomacy(n);
   },
@@ -2579,31 +2583,33 @@ const AI = {
     for (const d of S.divs) if (d.owner !== S.player && d.path.length && S.terr[d.path[0]].owner === S.player) hot.add(d.path[0]);
     return hot.size < D.fronts;
   },
-  attack(n, go) {
+  attack(n, go, spare) {
     if (!Diplo.enemies(n.id).length) return;
-    for (const b of S.battles.slice()) if (b.att === n.id && b.p < 0.18) Combat.end(b);
+    for (const b of S.battles.slice()) if (b.att === n.id && b.p < (MODES[DATA.mode].probe && S.terr[b.target].owner === S.player ? 0.03 : 0.18)) Combat.end(b);
     if (!go) return;
     const mine = e => S.terr[e].owner === S.player;
     /* 전선이 오래 교착되면 조금씩 더 대담해진다 */
     const thr = U.clamp(DATA.nations[n.id].aggr - (S.day - n.lastAtk) / 500, 0.42, 0.85), used = new Set(), seen = new Set(), cand = [];
+    /* 플레이어와 전쟁만 하고 오래 조용하면(모드의 probe일) 불리해도 한 번씩 찔러 본다 */
+    const pw = S.wars[Diplo.key(n.id, S.player)], pr = MODES[DATA.mode].probe, bold = pr && pw && S.day - Math.max(pw.start, U.num(S.hit, -999)) > pr, need = e => bold && mine(e) ? Math.min(thr, 0.04) : thr;
     for (const t of Econ.tiles(n.id)) for (const e of GEO.adj[t]) {
       if (seen.has(e) || !Diplo.atWar(n.id, S.terr[e].owner)) continue;
       const hd = MODES[DATA.mode].hold; if (hd && S.day < hd.day && hd.pair.includes(n.id) && hd.pair.includes(S.terr[e].owner)) continue;
       const nv = GEO.sea[t + e] && (Combat.navy(e) || Combat.navy(t)); if (nv && S.day < nv.until) continue;
       seen.add(e);
       const b = Combat.at(e); if (b && b.att !== n.id) continue;
-      if (!b && mine(e) && !this.mayHit(n)) continue;
+      if (mine(e) && (spare || (!b && !this.mayHit(n)))) continue;
       const defs = Mil.at(e), f = this.force(n, e, used); if (!f.length) continue;
       if (!defs.length) { if (!Mil.of(n.id).some(d => d.path[0] === e)) cand.push([2 + DATA.T[e].vp * 0.1, e]); continue; }
       const p = Combat.odds(f.concat(b ? Combat.attackers(b) : []), defs, e);
-      if (p >= thr) cand.push([p + DATA.T[e].vp * 0.04, e]);
+      if (p >= need(e)) cand.push([p + DATA.T[e].vp * 0.04, e]);
     }
     cand.sort((a, b) => b[0] - a[0]);
     for (const [, e] of cand) {
       const defs = Mil.at(e), b = Combat.at(e); let f = this.force(n, e, used);
       if (!f.length || (!b && mine(e) && !this.mayHit(n))) continue;
       if (!defs.length) f = [f.sort((a, c) => TYPES[a.type].days - TYPES[c.type].days)[0]];
-      else if (Combat.odds(f.concat(b ? Combat.attackers(b) : []), defs, e) < thr) continue;
+      else if (Combat.odds(f.concat(b ? Combat.attackers(b) : []), defs, e) < need(e)) continue;
       const fresh = !b && mine(e);
       if (Combat.attack(n.id, f, e)) { if (fresh) S.hit = S.day; for (const d of f) used.add(d.id); n.lastAtk = S.day; }
     }
@@ -2621,12 +2627,12 @@ const AI = {
         }
       } else if (stale || (score > 0 && Diplo.peaceScore(e.id, n.id) > 0)) { Diplo.peace(n.id, e.id); return; }
     }
-    if (S.day < 120) return;
     /* 역사적 야심: 때가 되면 다른 전쟁 중이라도 개전한다 */
-    if (n.pp >= Diplo.warCost(n)) for (const [day, a, b] of DATA.aims) {
-      if (a !== n.id || S.day < day + (b === S.player ? DIFFS[S.diff].late : 0) || !S.nations[b].alive || Diplo.atWar(a, b) || Diplo.napLeft(a, b) || mine < Mil.power(b) * 0.5) continue;
-      if (Diplo.declare(a, b)) return;
+    for (const [day, a, b] of DATA.aims) {
+      if (a !== n.id || S.day < day + (b === S.player ? DIFFS[S.diff].late * (MODES[DATA.mode].late || 1) : 0) || !S.nations[b].alive || Diplo.atWar(a, b) || Diplo.napLeft(a, b) || mine < Mil.power(b) * 0.5) continue;
+      if (Diplo.declare(a, b, true)) return;
     }
+    if (S.day < 120) return;
     /* 개전 판단: 군사력 우위, 상대의 다른 전쟁, 동맹의 적, 세계의 1/4을 넘긴 패권국 견제, 관계, 시간 경과에 따른 긴장도. 플레이어에게는 동시 협공을 피한다 */
     const D = DATA.nations[n.id];
     if (!wars.length && n.pp >= Diplo.warCost(n) && Math.random() < (D.major ? 0.45 : 0.06)) {
