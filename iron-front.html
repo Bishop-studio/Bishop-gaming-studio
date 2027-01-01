@@ -1889,7 +1889,7 @@ const State = {
     s.hit = U.num(raw.hit, -999); s.help = Object.assign({}, raw.help); s.aid = (Array.isArray(raw.aid) ? raw.aid : []).filter(a => a && DATA.nations[a.from] && [a.inf, a.arm, a.day].every(Number.isFinite));
     s.divs = raw.divs.filter(d => d && typeof d === 'object');
     s.battles = Array.isArray(raw.battles) ? raw.battles : [];
-    s.wars = Object.assign({}, raw.wars); s.nap = Object.assign({}, raw.nap); s.pact = Object.assign({}, raw.pact); s.mail = (Array.isArray(raw.mail) ? raw.mail : []).filter(m => m && Mail.NAME[m.kind] && DATA.nations[m.n]); s.rel = Object.assign(s.rel, raw.rel);
+    s.wars = Object.assign({}, raw.wars); s.nap = Object.assign({}, raw.nap); s.pact = Object.assign({}, raw.pact); s.cut = Object.assign({}, raw.cut); s.mail = (Array.isArray(raw.mail) ? raw.mail : []).filter(m => m && Mail.NAME[m.kind] && DATA.nations[m.n]); s.rel = Object.assign(s.rel, raw.rel);
     s.news = (Array.isArray(raw.news) ? raw.news : []).filter(n => n && typeof n.t === 'string' && typeof n.d === 'string').map(n => ({ day: U.num(n.day), t: n.t.replace(/[<>&]/g, ''), d: n.d.replace(/[<>&]/g, '') })).slice(0, 20);
     return s;
   },
@@ -2342,7 +2342,18 @@ const Diplo = {
   atWar(a, b) { return a !== b && !!S.wars[this.key(a, b)]; },
   enemies(nid) { return this.others(nid).filter(n => this.atWar(nid, n.id)); },
   /* 같은 진영이거나 동맹을 맺은 나라: 서로 공격할 수 없고, 한 나라가 침략받으면 함께 참전한다 */
-  bloc(a, b) { return !!DATA.nations[a].bloc && DATA.nations[a].bloc === DATA.nations[b].bloc; },
+  /* 같은 진영. S.cut: 진영 안에서 따로 동맹을 파기한 두 나라 */
+  bloc(a, b) { return !!DATA.nations[a].bloc && DATA.nations[a].bloc === DATA.nations[b].bloc && !(S && S.cut && S.cut[this.key(a, b)]); },
+  /* 동맹 파기: 직접 맺은 동맹도, 같은 진영의 동맹도 끝낸다 */
+  part(foe) {
+    const k = this.key(S.player, foe); if (!this.ally(S.player, foe)) return false;
+    if (this.bloc(S.player, foe)) (S.cut = S.cut || {})[k] = 1;
+    delete S.pact[k]; S.nap[k] = S.day + 30; this.addRel(S.player, foe, -40); return true;
+  },
+  partAll() {
+    const l = this.allies(S.player).map(x => x.id); if (!l.length) return;
+    UI.modal({ bad: true, title: '모든 동맹 파기', text: l.length + '개 동맹국과의 동맹을 모두 끝낼까요?\n모두와 관계가 40 나빠지고, 30일 동안은 서로 공격할 수 없습니다.', btns: [['모두 파기', () => { const n = l.filter(x => this.part(x)).length; UI.toast(n + '개국과 동맹 파기', 'bad'); UI.dirty = true; }, 'red'], ['취소']] });
+  },
   ally(a, b) { return a !== b && (this.bloc(a, b) || !!S.pact[this.key(a, b)]); },
   allies(nid) { return this.others(nid).filter(n => this.ally(nid, n.id)); },
   /* a가 b를 공격하면 함께 싸우게 될 b의 동맹국 */
@@ -2486,7 +2497,7 @@ const Diplo = {
       if (this.clash(me.id, foe)) return UI.toast('서로의 동맹국과 전쟁 중이라 동맹을 맺을 수 없습니다', 'bad');
       if (!pay(this.COST.ally)) return;
       const yes = this.allyScore(foe, me.id) >= 0; Mail.add('out', kind, foe, yes ? 'yes' : 'no');
-      if (yes) { const k = this.key(me.id, foe); S.pact[k] = 1; delete S.nap[k]; this.addRel(me.id, foe, 20); UI.toast(U.josa(nm, '과', '와') + ' 동맹 체결! 침략받으면 함께 싸웁니다', 'gold'); Sfx.play('focus'); }
+      if (yes) { const k = this.key(me.id, foe); if (S.cut && S.cut[k]) delete S.cut[k]; else S.pact[k] = 1; delete S.nap[k]; this.addRel(me.id, foe, 20); UI.toast(U.josa(nm, '과', '와') + ' 동맹 체결! 침략받으면 함께 싸웁니다', 'gold'); Sfx.play('focus'); }
       else UI.toast(U.josa(nm, '이', '가') + ' 동맹을 거절했습니다. 관계를 더 개선하세요', 'bad');
     }
     /* 지원군: 동맹국이 대기 병력 일부를 떼어 우리 집결지로 보낸다 (나라마다 60일에 한 번) */
@@ -2514,8 +2525,8 @@ const Diplo = {
       F.lastAtk = S.day; this.addRel(me.id, foe, -10);
       UI.note(DATA.nations[foe].short + ' 참전', this.few(foes) + '와의 전쟁에 우리 편으로 함께합니다.', 'gold'); Sfx.play('battle');
     }
-    if (kind === 'break' && S.pact[this.key(me.id, foe)]) {
-      return UI.modal({ bad: true, title: '동맹 파기', text: U.josa(nm, '과', '와') + '의 동맹을 끝낼까요?\n관계가 40 나빠지고, 30일 동안은 서로 공격할 수 없습니다.', btns: [['동맹 파기', () => { const k = this.key(S.player, foe); if (!S.pact[k]) return; delete S.pact[k]; S.nap[k] = S.day + 30; this.addRel(S.player, foe, -40); UI.toast(nm + ' 동맹 파기', 'bad'); }, 'red'], ['취소']] });
+    if (kind === 'break' && this.ally(me.id, foe)) {
+      return UI.modal({ bad: true, title: '동맹 파기', text: U.josa(nm, '과', '와') + '의 동맹을 끝낼까요?\n관계가 40 나빠지고, 30일 동안은 서로 공격할 수 없습니다.', btns: [['동맹 파기', () => { if (this.part(foe)) UI.toast(nm + ' 동맹 파기', 'bad'); }, 'red'], ['취소']] });
     }
     if (kind === 'peace') {
       if (!this.atWar(me.id, foe) || !pay(this.COST.peace)) return;
@@ -3457,7 +3468,7 @@ const UI = {
     if (own) h += '<div class="row" style="margin-top:9px"><button class="btn" data-act="gather" title="이어진 영토의 대기 사단을 모두 이곳으로 (P)">군대 모으기 (P)</button><button class="btn" data-act="far" data-arg="' + id + '">멀리서 증원</button>' + (ds.some(d => d.path.length || d.battle) ? '<button class="btn" data-act="halt" data-arg="' + id + '">명령 취소</button>' : '') + '</div>';
     if (war) h += '<div class="row" style="margin-top:9px"><button class="btn red" data-act="far" data-arg="' + id + '">원정 공격</button></div>';
     const nap = own ? 0 : Diplo.napLeft(S.player, t.owner);
-    if (!own && Diplo.ally(S.player, t.owner)) h += '<div class="row" style="margin-top:9px">' + this.help(t.owner) + '</div>';
+    if (!own && Diplo.ally(S.player, t.owner)) h += '<div class="row" style="margin-top:9px">' + this.help(t.owner) + '</div><div class="row" style="margin-top:7px"><button class="btn red" data-act="dip" data-arg="break:' + t.owner + '">동맹 파기</button></div>';
     else if (!own && !war) h += '<div class="row" style="margin-top:9px"><button class="btn red" data-act="dip" data-arg="war:' + t.owner + '"' + (nap ? ' disabled' : '') + '>' + (Diplo.ally(S.player, t.owner) ? '동맹국' : nap ? '불가침 ' + nap + '일 남음' : '선전포고') + '</button>' + (Diplo.ally(S.player, t.owner) ? '' : '<button class="btn gold" data-act="dip" data-arg="ally:' + t.owner + '"' + (Diplo.clash(S.player, t.owner) || S.nations[S.player].pp < Diplo.COST.ally ? ' disabled' : '') + '>동맹 제안<small class="num">' + (Diplo.allyScore(t.owner, S.player) >= 0 ? '수락' : '거절') + ' 예상 · 정치력 ' + Diplo.COST.ally + '</small></button>') + '</div>';
     h = Mode.tx(mini ? h.slice(0, h.indexOf('</header>') + 9) : h + '</div>');
     if (c.hidden) c.hidden = false;
@@ -3542,11 +3553,11 @@ const UI = {
   },
   pDiplo(n) {
     const C = Diplo.COST, my = Mil.power(n.id), riv = Diplo.rivals(), bl = DATA.nations[n.id].bloc;
-    let h = '<div class="site num" style="margin-bottom:12px">' + (bl ? '진영 <b>' + DATA.blocs[bl] + '</b><br>' : '') + '승리까지 열강 항복 <b>' + riv.filter(m => !S.nations[m].alive).length + '/' + riv.length + '</b> 또는 세계 승점 <b>' + Math.round(Econ.vp(n.id) / DATA.VP * 100) + '%/50%</b><p class="note">전쟁 피로도 ' + Math.round(n.weary) + '%. 피로도만큼 정치력과 인력 증가가 줄어듭니다 (최대 절반).</p></div>';
+    let h = '<div class="site num" style="margin-bottom:12px">' + (bl ? '진영 <b>' + (DATA.N.some(x => x !== n.id && S.nations[x].alive && Diplo.bloc(n.id, x)) ? DATA.blocs[bl] : '탈퇴 (독자 노선)') + '</b><br>' : '') + '승리까지 열강 항복 <b>' + riv.filter(m => !S.nations[m].alive).length + '/' + riv.length + '</b> 또는 세계 승점 <b>' + Math.round(Econ.vp(n.id) / DATA.VP * 100) + '%/50%</b><p class="note">전쟁 피로도 ' + Math.round(n.weary) + '%. 피로도만큼 정치력과 인력 증가가 줄어듭니다 (최대 절반).</p></div>';
     const foes = Diplo.enemies(n.id).map(x => x.id), pals = Diplo.allies(n.id).map(x => x.id).filter(x => !foes.includes(x)).sort((a, b) => DATA.nations[b].major - DATA.nations[a].major), near = Diplo.neighbors(n.id).filter(x => !foes.includes(x) && !pals.includes(x)), rest = DATA.N.filter(x => x !== n.id && !foes.includes(x) && !pals.includes(x) && !near.includes(x));
     const so = this.sel && S.terr[this.sel].owner !== n.id ? S.terr[this.sel].owner : null, open = this.dsel || so;
     const group = (t, ids) => { if (ids.length) h += '<h3>' + t + ' <small class="num">' + ids.length + '개국</small></h3>' + ids.map(id => id === open ? this.natCard(n, id, my) : this.natRow(n, id)).join(''); };
-    group('전쟁 중', foes); group('동맹', pals); if (!pals.length) h += '<h3>동맹 <small class="num">0개국</small></h3><p class="note">아직 동맹국이 없습니다. 나라를 눌러 동맹을 제안해 보세요.</p>'; group('국경을 맞댄 나라', near); group('그 밖의 나라', rest.sort((a, b) => S.nations[b].alive - S.nations[a].alive || DATA.nations[b].major - DATA.nations[a].major));
+    group('전쟁 중', foes); group('동맹', pals); if (pals.length > 1) h += '<div class="row" style="margin-top:8px"><button class="btn red" data-act="breakall">모든 동맹 파기 (' + pals.length + ')</button></div>'; if (!pals.length) h += '<h3>동맹 <small class="num">0개국</small></h3><p class="note">아직 동맹국이 없습니다. 나라를 눌러 동맹을 제안해 보세요.</p>'; group('국경을 맞댄 나라', near); group('그 밖의 나라', rest.sort((a, b) => S.nations[b].alive - S.nations[a].alive || DATA.nations[b].major - DATA.nations[a].major));
     return h + '<p class="note" style="margin-top:12px">나라를 누르면 외교 행동이 열립니다. 동맹국은 서로 공격할 수 없고 한쪽이 침략받으면 함께 참전합니다. 항복 유도는 상대가 본토 주요 도시의 40% 이상을 잃어야 할 수 있고, 수도를 포함해 70%를 점령하면 자동으로 항복합니다.</p>';
   },
   pMail() {
@@ -3578,7 +3589,7 @@ const UI = {
       (D.bloc ? '<dt>진영</dt><dd>' + DATA.blocs[D.bloc] + '</dd>' : '') + '<dt>관계</dt><dd class="' + (rel > 10 ? 'pos' : rel < -10 ? 'neg' : '') + '">' + (rel > 0 ? '+' : '') + rel + '</dd><dt>전력비 (우리:상대)</dt><dd class="' + (r >= 1.15 ? 'pos' : r < 0.85 ? 'neg' : 'mid') + '">' + r.toFixed(1) + ' : 1</dd>' +
       (foes.length ? '<dt>교전 중</dt><dd>' + foes.join(', ') + '</dd>' : '') + (war ? '<dt>피로도</dt><dd>' + Math.round(o.weary) + '%</dd><dt>본토 상실</dt><dd>' + Math.round(loss * 100) + '% / 70%</dd>' : '') + '</dl>' + (war ? bar(loss / 0.7, 'r') : '') +
       '<div class="' + (war ? 'row' : 'duo') + '" style="margin-top:8px">' + (war ? b('peace', '평화협정', C.peace, false, '', say(Diplo.peaceScore(id, n.id))) + b('yield', '항복 유도', C.yield, loss < 0.4, 'gold', say(Diplo.yieldScore(id, n.id)))
-        : b('rel', '관계 개선', C.rel, rel >= 100) + (ally ? this.help(id) + (S.pact[Diplo.key(n.id, id)] ? '<button class="btn" data-act="dip" data-arg="break:' + id + '">동맹 파기<small>관계 -40</small></button>' : '') : b('ally', '동맹 제안', C.ally, Diplo.clash(n.id, id), 'gold', Diplo.clash(n.id, id) ? '불가 (교전)' : say(Diplo.allyScore(id, n.id))) + b('nap', '불가침 조약', Diplo.napCost(n), nap, '', say(Diplo.napScore(id, n.id))) + b('war', '선전포고', Diplo.warCost(n), nap, 'red'))) + '</div></div>';
+        : b('rel', '관계 개선', C.rel, rel >= 100) + (ally ? this.help(id) + '<button class="btn red" data-act="dip" data-arg="break:' + id + '">동맹 파기<small>관계 -40</small></button>' : b('ally', '동맹 제안', C.ally, Diplo.clash(n.id, id), 'gold', Diplo.clash(n.id, id) ? '불가 (교전)' : say(Diplo.allyScore(id, n.id))) + b('nap', '불가침 조약', Diplo.napCost(n), nap, '', say(Diplo.napScore(id, n.id))) + b('war', '선전포고', Diplo.warCost(n), nap, 'red'))) + '</div></div>';
   },
 
   /* ---- 알림 ---- */
@@ -3713,6 +3724,7 @@ const UI = {
     unbuild(i) { const q = S.nations[S.player].build; if (i === 'all') q.length = 0; else q.splice(+i, 1); },
     brush(k) { UI.setBrush(k); },
     train(a) { const [k, m] = a.split(':'), c = m === 'max' ? 9999 : +m; let i = 0; while (i < +c && Econ.train(S.nations[S.player], k)) i++; if (!i) return; const n = S.nations[S.player]; UI.toast(TYPES[k].name + ' ' + i + '개 훈련 시작' + (i < c && m !== 'max' ? ' (인력이나 한도가 모자라 ' + i + '개만)' : '') + (Loop.paused ? '. 시간을 진행하면 훈련됩니다' : ', 약 ' + Econ.trainDays(n, k) + '일'), 'gold'); },
+    breakall() { Engine.flush(); Diplo.partAll(); },
     untrain() { const n = S.nations[S.player]; for (const q of n.train) n.mp += TYPES[q.type].mp; n.train = []; },
     rally() { if (UI.sel && S.terr[UI.sel].owner === S.player) S.nations[S.player].rally = UI.sel; },
     auto(v) { const n = S.nations[S.player]; n.auto = v === '1'; },
