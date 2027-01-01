@@ -252,8 +252,8 @@
        LOBBY SCREEN
        ========================================================= -->
   <div id="lobbyScreen" class="relative w-full h-[100dvh] overflow-hidden bg-sky-700">
-    <canvas id="lobby3d" class="absolute inset-0 w-full h-full block"></canvas>
-    <canvas id="lobbyCanvas" class="hidden"></canvas>
+    <canvas id="lobby3d" class="hidden"></canvas>
+    <canvas id="lobbyCanvas" class="absolute inset-0 w-full h-full block"></canvas>
 
     <!-- 위: 프로필 · 트로피 · 재화 -->
     <div class="absolute top-0 left-0 right-0 z-20 flex items-start justify-between gap-2 p-2 pointer-events-none">
@@ -1575,7 +1575,7 @@
       return { w, h, dpr };
     }
 
-    function lobbyLoopOld() {
+    function drawLobby2D() {
       if (!document.getElementById('lobbyScreen').classList.contains('hidden')) {
         const { w, h, dpr } = fitCanvas(lobbyCanvas);
         lobbyCtx.save();
@@ -1640,7 +1640,6 @@
 
         lobbyCtx.restore();
       }
-      requestAnimationFrame(lobbyLoop);
     }
 
     lobbyCanvas.addEventListener('click', () => { lobbyTaunt = 1; sfx.click(); });
@@ -3330,25 +3329,24 @@
       const ray = new T.Raycaster(), plane = new T.Plane(new T.Vector3(0, 1, 0), 0), v2 = new T.Vector2(), v3 = new T.Vector3();
 
       function cnv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
-      function tex(c, rep) { const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 8; if (rep) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rep[0], rep[1]); } return t; }
+      function tex(c, rep) { const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; if (rep) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rep[0], rep[1]); } return t; }
 
       function init() {
+        return false; // [2D 전환] three.js 3D 전투 렌더러 비활성화 - 항상 renderMatch2D() 사용
         if (renderer) return true;
         if (!T) return false;
         const cv = document.getElementById('battle3d');
         const touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
         try { renderer = new T.WebGLRenderer({ canvas: cv, antialias: !touch, powerPreference: 'high-performance' }); } catch (e) { return false; }
         Q.maxPr = Math.min(window.devicePixelRatio || 1, touch ? 1.25 : 1.5); Q.pr = Q.maxPr; renderer.setPixelRatio(Q.pr);
-        renderer.outputEncoding = T.sRGBEncoding; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
+        renderer.outputEncoding = T.sRGBEncoding; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
         renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
-        scene = new T.Scene(); scene.background = new T.Color(0x7ec8f2).convertSRGBToLinear(); scene.fog = new T.Fog(new T.Color(0x9fd4f2).convertSRGBToLinear(), 44, 92);
+        scene = new T.Scene(); scene.background = new T.Color(0x7ec8f2).convertSRGBToLinear(); scene.fog = new T.Fog(new T.Color(0x9fd4f2).convertSRGBToLinear(), 40, 85);
         camera = new T.PerspectiveCamera(42, 1, 0.5, 200);
-        scene.add(new T.HemisphereLight(0xfff6e0, 0x4a5568, 0.72));
-        sun = new T.DirectionalLight(0xfff2dc, 1.5); sun.position.set(-8, 22, 10); sun.castShadow = true; sun.shadow.mapSize.set(touch ? 1024 : 2048, touch ? 1024 : 2048);
+        scene.add(new T.HemisphereLight(0xffffff, 0x4a5568, 0.6));
+        sun = new T.DirectionalLight(0xfff2dc, 1.35); sun.position.set(-8, 22, 10); sun.castShadow = true; sun.shadow.mapSize.set(touch ? 1024 : 1536, touch ? 1024 : 1536);
         const sc = sun.shadow.camera; sc.left = -18; sc.right = 18; sc.top = 18; sc.bottom = -18; sc.near = 1; sc.far = 70; sun.shadow.normalBias = 0.03;
         scene.add(sun, sun.target);
-        // 코믹풍 느낌을 살리는 보조 림 라이트 (캐릭터 반대쪽 가장자리를 살짝 밝혀 입체감 강조)
-        const rim = new T.DirectionalLight(0xbfe3ff, 0.45); rim.position.set(10, 14, -14); scene.add(rim, rim.target);
         root = new T.Group(); scene.add(root); arenaG = new T.Group(); root.add(arenaG); dyn = new T.Group(); root.add(dyn);
         return true;
       }
@@ -3403,7 +3401,7 @@
       }
 
       /* ---------- 3D 브롤러 모델 (v2: 툰 셰이딩 · 외곽선 · 얼굴 · 손발) ---------- */
-      const GRAD = (() => { const d = new Uint8Array([70, 70, 70, 255, 168, 168, 168, 255, 255, 255, 255, 255]); const t = new T.DataTexture(d, 3, 1, T.RGBAFormat); t.minFilter = t.magFilter = T.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
+      const GRAD = (() => { const d = new Uint8Array([105, 105, 105, 255, 172, 172, 172, 255, 228, 228, 228, 255]); const t = new T.DataTexture(d, 3, 1, T.RGBAFormat); t.minFilter = t.magFilter = T.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
       const MG = {
         sph: new T.SphereGeometry(1, 24, 16), sphS: new T.SphereGeometry(1, 12, 8),
         cyl: new T.CylinderGeometry(1, 1, 1, 20), box: BOXG,
@@ -3454,7 +3452,7 @@
       const TEXC = {};
       const MOOD = { imo: 'laugh', rider: 'grin', hardware: 'smirk', grandma: 'happy', master: 'angry', clerk: 'sleepy', catcher: 'focus', fireman: 'determined', gym: 'teeth', gamer: 'grin' };
       const IRIS = { gamer: '#7c3aed', clerk: '#3f2a1d', master: '#1f1209', fireman: '#3b2414', gym: '#3b2414' };
-      function mkTex(c) { const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 8; return t; }
+      function mkTex(c) { const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; return t; }
       function cv2(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
       function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
       // 머리 구: 앞(+X)이 텍스처 가로 50% 지점, 세로 50%가 적도
@@ -3559,10 +3557,9 @@
         const faceO = faceTex(def, skin, false), faceC = faceTex(def, skin, true), headM = tm(faceO), panelM = tm(panelTex(def, skin));
         const dark = mm('#1e2533'), shoeM = mm('#f1f5f9'), metal = mm('#cbd5e1'), eyeW = mm('#ffffff'), eyeB = mm('#141018'), cheek = mm('#ff9fb0'), mouthM = mm('#7f1d1d');
         // add(geo, mat, x,y,z, sx,sy,sz, parent, outlineK)
-        const OUTLINE_MULT = 1.55; // 브롤스타즈 느낌의 더 또렷한 코믹 외곽선
         const add = (geo, m, x, y, z, sx, sy, sz, p, k) => {
           const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = Math.max(sx, sy, sz) >= 0.3; (p || body).add(o);
-          if (k && outline) { const e = new T.Mesh(geo, OUTM); e.scale.setScalar(1 + (k * OUTLINE_MULT) / Math.max(0.05, Math.min(sx, sy, sz))); o.add(e); ol.push(e); }
+          if (k && outline) { const e = new T.Mesh(geo, OUTM); e.scale.setScalar(1 + k / Math.max(0.05, Math.min(sx, sy, sz))); o.add(e); ol.push(e); }
           return o;
         };
         const big = id === 'gym' ? 1.14 : id === 'hardware' ? 1.06 : 1;
@@ -3721,7 +3718,7 @@
         for (const L of [legL, legR, arm, armL, head]) bake(L, true, ol);
         bake(body, false, ol);
         ring.geometry.userData.own = sup.geometry.userData.own = true;
-        g.scale.setScalar(def.id === 'gym' ? 1.4 : 1.28);
+        g.scale.setScalar(def.id === 'gym' ? 1.32 : 1.2);
         if (parent !== false) (parent || dyn).add(g);
         const R = { g, body, head, arm, armL, legL, legR, ring, sup, shield, flashM, ol, teamCol, isPlayer: u.isPlayer, x: u.x, y: u.y, headM, faceO, faceC, nb: performance.now() / 1000 + Math.random() * 3, bl: 0 };
         R.blink = t => { if (t > R.nb) { R.bl = t + 0.13; R.nb = t + 2 + Math.random() * 3; } const cl = t < R.bl; if (R._cl !== cl) { R._cl = cl; headM.map = cl ? faceC : faceO; } };
@@ -3843,6 +3840,7 @@
       function disposeModel(r) { if (!r) return; R3.free(r); }
 
       function init() {
+        return false; // [2D 전환] three.js 3D 로비 프리뷰 비활성화
         if (renderer || failed) return !!renderer;
         if (!T) { failed = true; return false; }
         const cv = document.getElementById('lobby3d'); if (!cv) { failed = true; return false; }
@@ -4012,7 +4010,8 @@
     function lobbyLoop() {
       const ls = document.getElementById('lobbyScreen');
       if (!ls.classList.contains('hidden') && !document.hidden) {
-        const t = performance.now(); L3.frame(t);
+        const t = performance.now(); L3.frame(t); // [2D 전환] 항상 no-op
+        drawLobby2D(); // [2D 전환] 2D 로비 화면 그리기
         if (t - _lobbyRoomT > 1000) { _lobbyRoomT = t; lobbyRoomSync(); }
       }
       requestAnimationFrame(lobbyLoop);
@@ -4598,6 +4597,7 @@
     const PV = (() => {
       const T = window.THREE; let r = null, sc, cam, model = null, key = '', rotY = -Math.PI / 2 + 0.35, drag = null, raf = 0, t0 = performance.now(), spin = 1;
       function init() {
+        return false; // [2D 전환] three.js 3D 프로필 프리뷰 비활성화
         if (r || !T) return !!r; const cv = document.getElementById('pvCanvas'); if (!cv) return false;
         try { r = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); } catch (e) { return false; }
         r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75)); r.outputEncoding = T.sRGBEncoding; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.08; r.setClearColor(0, 0);
@@ -4614,10 +4614,23 @@
         return true;
       }
       function show(id, skinId) {
-        if (!init()) return; const k2 = id + ':' + skinId; if (k2 === key && model) return;
+        if (!init()) { show2D(id, skinId); return; }
+        const k2 = id + ':' + skinId; if (k2 === key && model) return;
         if (model) R3.free(model); key = k2;
         model = R3.model(BRAWLER_MAP[id] || BRAWLERS[0], skinId); model.g.scale.setScalar(id === 'gym' ? 1.0 : 1.08); sc.add(model.g); spin = 0;
         if (!raf) loop();
+      }
+      // [2D 전환] 3D 프로필 프리뷰 대신 고정 2D 초상화를 그려요 (드래그 회전은 없음)
+      function show2D(id, skinId) {
+        const cv = document.getElementById('pvCanvas'); if (!cv) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        const w = cv.clientWidth || 200, h = cv.clientHeight || 200;
+        const W = Math.max(1, Math.floor(w * dpr)), H = Math.max(1, Math.floor(h * dpr));
+        if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+        const ctx = cv.getContext('2d'); ctx.save(); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, w, h);
+        const def = BRAWLER_MAP[id] || BRAWLERS[0];
+        drawBrawler(ctx, def, skinId, { x: w / 2, y: h * 0.62, scale: Math.min(2.6, Math.max(1.8, w / 150)), isPortrait: true });
+        ctx.restore();
       }
       function loop() {
         raf = requestAnimationFrame(loop);
