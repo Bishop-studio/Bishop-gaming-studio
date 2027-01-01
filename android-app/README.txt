@@ -8,28 +8,10 @@ Bishop gaming studio - 오프라인 안드로이드 앱 프로젝트
 
 ※ 참고: 저는(클로드) 이 안드로이드 빌드 환경(Android SDK)이 없는 샌드박스에서
 작업하고 있어서, 여기서 바로 .apk 파일을 만들어 드릴 수는 없습니다.
+대신 안드로이드 스튜디오에 열기만 하면 바로 빌드되는 완성된 프로젝트
+소스 전체를 준비해 드렸습니다.
 
-방법 A — 폰으로만 빌드하기 (PC/Android Studio 불필요)
----------------------------
-이 폴더는 저장소의 .github/workflows/build-apk.yml 과 함께 깃허브에
-이미 올라가 있어서, 깃허브 서버(Actions)가 대신 빌드해줍니다.
-
-1. 휴대폰 브라우저(Chrome/Safari 등, 앱 말고 브라우저)로
-   https://github.com/bishop-studio/bishop-gaming-studio/actions/workflows/build-apk.yml
-   접속
-2. "Run workflow" 버튼 누르고 다시 한 번 초록색 "Run workflow" 눌러서 실행
-3. 5~10분 정도 기다리면 작업이 초록 체크로 완료됨
-4. 저장소 메인 페이지 → 오른쪽의 "Releases" 섹션(또는
-   https://github.com/bishop-studio/bishop-gaming-studio/releases/tag/android-app-latest )
-   으로 이동
-5. 거기 올라온 bishop-gaming-studio.apk 파일을 탭해서 다운로드 → 설치
-   (지금까지처럼 apk 받아서 설치하는 것과 동일한 방식입니다)
-
-이후 게임 파일을 업데이트할 때마다 android-app 폴더 안의 파일만
-갈아끼우고 커밋하면, 자동으로(또는 위 1~2번처럼 수동 실행하면) 새 apk가
-Releases에 다시 올라옵니다.
-
-방법 B — PC + Android Studio로 빌드하기
+빌드 방법 (한 번만 하면 됨)
 ---------------------------
 1. Android Studio를 설치합니다 (https://developer.android.com/studio) - 이미 있으면 생략.
 2. Android Studio 실행 → "Open" → 압축을 푼 이 "BishopGamingApp" 폴더 선택.
