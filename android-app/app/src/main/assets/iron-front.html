@@ -275,7 +275,7 @@ h1,h2,h3,p{margin:0}
   #top{flex-wrap:wrap;gap:6px 8px;padding:calc(6px + var(--sat)) 8px 6px}
   #who{flex:1;gap:8px} #who svg.flag{width:33px;height:22px} #who b{font-size:14px;overflow:hidden;text-overflow:ellipsis}
   #date{font-size:12px}
-  #speed button{min-width:32px;height:38px} #menuBtn{width:36px;height:38px}
+  #speed button{min-width:30px;height:38px;font-size:12px} #menuBtn{width:34px;height:38px}
   #res{order:5;flex:0 0 100%;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
   .res{padding:4px 6px;gap:5px} .res .ic{width:15px;height:15px}
   .res b{font-size:13px;display:block;line-height:1.15} .res em{display:block;margin:0;font-size:11px}
@@ -419,7 +419,7 @@ h1,h2,h3,p{margin:0}
     <div id="speed" role="group" aria-label="게임 속도">
       <button id="bPause" data-act="pause" aria-label="일시정지" title="일시정지 (스페이스바)"><svg class="ic"><use href="#i-pause"/></svg></button>
       <button data-act="speed" data-arg="1">1x</button><button data-act="speed" data-arg="2">2x</button>
-      <button data-act="speed" data-arg="4">4x</button><button data-act="speed" data-arg="8">8x</button>
+      <button data-act="speed" data-arg="4">4x</button><button data-act="speed" data-arg="8">8x</button><button data-act="speed" data-arg="10">10x</button>
     </div>
     <button id="menuBtn" data-act="menu" aria-label="메뉴"><svg class="ic"><use href="#i-menu"/></svg></button>
     <nav id="menu">
@@ -1982,7 +1982,7 @@ const Econ = {
   /* 동원 한도: 국가가 유지할 수 있는 최대 사단 수 */
   limit(n) { const me = n.id === S.player; return (me ? 20 : 0) + Math.round((me ? 1.6 : 1) * (TROOP * (8 + 1.6 * U.sum(this.base(n.id), id => DATA.T[id].vp)) + 8 * this.base(n.id).length)); },
   /* 대기열이 모두 끝나는 데 걸리는 날 (지금 생산력 기준) */
-  trainDays(n) { const v = U.sum(this.trainSplit(n), x => x); return v > 0 ? Math.max(1, Math.ceil(U.sum(n.train, q => TYPES[q.type].cost - q.prog) / v)) : 0; },
+  trainDays(n, type) { return Math.max(0, ...n.train.filter(q => !type || q.type === type).map(q => Math.ceil((TYPES[q.type].cost - q.prog) / this.trainRate(n, q.type)))); },
   army(n) { return Mil.of(n.id).length + n.train.length + n.reserve.inf + n.reserve.arm; },
   buildPower(n) { return this.count(n.id, 'civ') * (1 + n.mod.build); },
   trainPower(n) { return this.count(n.id, 'mil') * (1 + n.mod.prod); },
@@ -1990,7 +1990,9 @@ const Econ = {
   /* 대기열에 하루치 생산력을 앞에서부터 배분: [항목별 투입량] */
   split(queue, power, cap) { return queue.map(q => { const a = Math.min(power, cap(q)); power -= a; return Math.max(0, a); }); },
   buildSplit(n) { const p = this.pace(n); return this.split(n.build, this.buildPower(n), () => BUILD_CAP * (1 + n.mod.build)).map(v => v * p); },
-  trainSplit(n) { const p = this.pace(n); return this.split(n.train, this.trainPower(n), q => TYPES[q.type].cap * (1 + n.mod.prod)).map(v => v * p); },
+  /* 플레이어는 대기열이 없다: 주문한 사단이 모두 동시에 훈련되고, 군수공장이 많을수록 빨리 끝난다 */
+  trainRate(n, type) { return TYPES[type].cap * (1 + n.mod.prod) * this.pace(n) * U.clamp(0.7 + this.count(n.id, 'mil') / 30, 0.7, 2.5); },
+  trainSplit(n) { if (n.id === S.player) return n.train.map(q => this.trainRate(n, q.type)); const p = this.pace(n); return this.split(n.train, this.trainPower(n), q => TYPES[q.type].cap * (1 + n.mod.prod)).map(v => v * p); },
   rate(n, k) { const sp = this.buildSplit(n); return U.sum(n.build.map((q, i) => q.type === k ? sp[i] / BUILD[k].cost : 0), x => x); },
 
   canBuild(n, tid, type) {
@@ -2007,7 +2009,7 @@ const Econ = {
   },
   canTrain(n, type) {
     if (!TYPES[type]) return '알 수 없는 사단';
-    if (n.train.length >= 30) return '훈련 대기열이 가득 찼습니다';
+    if (n.id !== S.player && n.train.length >= 30) return '훈련 대기열이 가득 찼습니다';
     if (this.army(n) >= this.limit(n)) return '동원 한도에 도달했습니다';
     return n.mp < TYPES[type].mp ? '인력이 부족합니다' : '';
   },
@@ -2130,7 +2132,8 @@ const Mil = {
   eta(from, to) { return Math.round(U.clamp(3 + GEO.dist(from, to) / 120, 3, 12)); },
   send(list, to) {
     const eta = Math.max(0, ...list.map(d => this.eta(d.loc, to)));
-    for (const d of list) { d.path = [to]; d.prog = 0; d.battle = null; d.far = to; d.eta = eta; }
+    const vs = S.terr[to].owner === S.player ? null : this.at(to).map(d => d.id);
+    for (const d of list) { d.path = [to]; d.prog = 0; d.battle = null; d.far = to; d.eta = eta; d.vs = vs; }
     return list.length;
   },
   go(list, to) {
@@ -2248,6 +2251,8 @@ const Combat = {
   roll() { const u = 0.03 + Math.random() * 0.94; return Math.pow(u / (1 - u), 1 / this.K); },
   attackers(b) { return Mil.of(b.att).filter(d => d.battle === b.id); },
   at(tid) { return S.battles.find(b => b.target === tid); },
+  /* 플레이어가 공격한 전투에서는 공격을 시작할 때 있던 수비대만 싸운다. 뒤늦게 온 지원군은 끼어들지 못하므로 보이는 승률이 그대로 지켜진다 */
+  guards(b) { const l = Mil.at(b.target); if (!Array.isArray(b.def)) return l; const k = new Set(b.def); return l.filter(d => k.has(d.id)); },
   /* 공격 명령. 실제로 투입된 사단 수를 반환 */
   attack(nid, list, tid) {
     const t = S.terr[tid];
@@ -2259,12 +2264,17 @@ const Combat = {
     if (b && b.att !== nid) return 0;
     if (!b) {
       b = { id: S.nid++, target: tid, att: nid, day: S.day, p: 0.5, edge: this.roll() };
+      if (nid === S.player) {
+        const now = Mil.at(tid).map(d => d.id), m = list[0].far === tid && Array.isArray(list[0].vs) ? now.filter(x => list[0].vs.includes(x)) : []; /* 원정은 출발할 때 본 수비대를 상대한다 */
+        b.def = m.length ? m : now;
+      }
       S.battles.push(b);
       if (t.owner === S.player) { UI.toast(DATA.T[tid].name + ' 피습! ' + DATA.nations[nid].short + '군 공격', 'bad'); Sfx.play('warn'); }
       if (nid === S.player || t.owner === S.player) Sfx.play('battle');
     }
     for (const d of list) { d.battle = b.id; d.path = []; d.prog = 0; }
-    b.p = this.odds(this.attackers(b), Mil.at(tid), tid);
+    b.p = this.odds(this.attackers(b), this.guards(b), tid);
+    if (nid === S.player && b.p >= 0.89) b.edge = Math.max(U.num(b.edge, 1), 1.2); /* 90%가 넘으면 불운으로 뒤집히지 않는다 */
     return list.length;
   },
   end(b) { for (const d of S.divs) if (d.battle === b.id) d.battle = null; S.battles = S.battles.filter(x => x !== b); },
@@ -2284,7 +2294,7 @@ const Combat = {
       const owner = S.terr[b.target].owner;
       if (owner === b.att || !Diplo.atWar(owner, b.att)) { this.end(b); continue; }
       const all = this.attackers(b).filter(d => this.reach(d, b.target));
-      const att = this.active(all), defAll = Mil.at(b.target), def = this.active(defAll);
+      const att = this.active(all), defAll = Mil.at(b.target), def = this.active(this.guards(b));
       if (!att.length) {
         this.end(b);
         if (b.att === S.player) UI.toast(DATA.T[b.target].name + ' 공격 실패', 'bad');
@@ -2297,7 +2307,7 @@ const Combat = {
       this.hurt(def, A * this.DMG * luck() * U.clamp(U.num(b.edge, 1), 0.3, 3), slow); this.hurt(att, D * this.DMG * luck(), slow);
       for (const d of all) if (d.org <= this.BREAK) d.battle = null;
       S.divs = S.divs.filter(d => d.str > 0); Mil.touch();
-      b.p = this.odds(this.attackers(b), Mil.at(b.target), b.target);
+      b.p = this.odds(this.attackers(b), this.guards(b), b.target);
     }
   },
   win(b, att, def, owner) {
@@ -3497,13 +3507,12 @@ const UI = {
     return h;
   },
   pProd(n) {
-    const sp = Econ.trainSplit(n), id = this.sel, own = id && S.terr[id].owner === n.id;
+    const id = this.sel, own = id && S.terr[id].owner === n.id;
     let h = '<div class="site num" style="margin-bottom:12px"><div class="army"><span>보유 사단<b>' + Mil.of(n.id).length + '</b></span><span>훈련 중<b class="mid">' + n.train.length + '</b></span><span>최대<b>' + Econ.limit(n) + '</b></span></div><p class="note" style="margin-top:6px">' + (n.train.length ? (Loop.paused ? '시간이 멈춰 있어 훈련도 멈춰 있습니다. 1x를 누르세요.' : '약 ' + Econ.trainDays(n) + '일 뒤 모두 끝나고 ' + (n.auto ? DATA.T[n.rally].name + '에 배치됩니다.' : '예비대로 갑니다.')) : '훈련이 끝난 사단은 ' + (n.auto ? DATA.T[n.rally].name + '에 배치됩니다.' : '예비대로 갑니다.')) + '</p></div><h3>사단 모집</h3>' + Object.keys(TYPES).map(k => {
       const T = TYPES[k], no = Econ.canTrain(n, k);
-      return '<div class="unit"><div class="hd"><svg viewBox="-16 -10.500 32 21">' + Render.nato(k) + '</svg><b>' + T.name + '</b></div><div class="stats num"><div>공격력<b>' + T.atk + '</b></div><div>방어력<b>' + T.def + '</b></div><div>속도<b>' + T.speed + '</b></div><div>생산비<b>' + T.cost + '</b></div></div><div class="row"><button class="btn" data-act="train" data-arg="' + k + ':1"' + (no ? ' disabled' : '') + '>' + (no || '훈련 +1 (인력 ' + U.fmt(T.mp) + ')') + '</button><button class="btn" style="flex:0 0 58px" data-act="train" data-arg="' + k + ':10"' + (no ? ' disabled' : '') + '>+10</button></div></div>';
+      return '<div class="unit"><div class="hd"><svg viewBox="-16 -10.500 32 21">' + Render.nato(k) + '</svg><b>' + T.name + '</b></div><div class="stats num"><div>공격력<b>' + T.atk + '</b></div><div>방어력<b>' + T.def + '</b></div><div>속도<b>' + T.speed + '</b></div><div>생산비<b>' + T.cost + '</b></div></div><div class="row"><button class="btn" data-act="train" data-arg="' + k + ':1"' + (no ? ' disabled' : '') + '>' + (no || '훈련 +1 (인력 ' + U.fmt(T.mp) + ')') + '</button><button class="btn" style="flex:0 0 52px" data-act="train" data-arg="' + k + ':10"' + (no ? ' disabled' : '') + '>+10</button><button class="btn" style="flex:0 0 58px" data-act="train" data-arg="' + k + ':max"' + (no ? ' disabled' : '') + '>최대</button></div></div>';
     }).join('');
-    h += '<h3>훈련 대기열 <small class="num">생산력 ' + Econ.trainPower(n).toFixed(1) + '/일</small></h3>';
-    h += n.train.length ? n.train.map((q, i) => { const c = TYPES[q.type].cost; return '<div class="q"><span>' + TYPES[q.type].name + ' <small class="dim num">' + Math.floor(q.prog / c * 100) + '%' + (sp[i] > 0 ? ' · ' + Math.ceil((c - q.prog) / sp[i]) + '일' : ' · 대기') + '</small></span><button class="x" data-act="untrain" data-arg="' + i + '" aria-label="훈련 취소">' + ic('i-x') + '</button>' + bar(q.prog / c, 'g') + '</div>'; }).join('') : '<p class="note">군수공장이 쉬고 있습니다. 사단을 모집하세요.</p>';
+    if (n.train.length) h += '<div class="row" style="margin-top:10px"><button class="btn" data-act="untrain" data-arg="all">훈련 취소 (' + n.train.length + ')</button></div>';
     h += '<h3>배치</h3><div class="site"><div class="row" style="align-items:center;margin-bottom:8px"><span style="flex:2">집결지 <b>' + DATA.T[n.rally].name + '</b></span><button class="btn" data-act="rally" data-arg="x"' + (own && id !== n.rally ? '' : ' disabled') + '>선택 영토로 변경</button></div>' +
       '<div class="row"><button class="btn' + (n.auto ? ' on' : '') + '" data-act="auto" data-arg="1">자동 배치</button><button class="btn' + (n.auto ? '' : ' on') + '" data-act="auto" data-arg="0">예비대로 보관</button></div>';
     if (n.reserve.inf + n.reserve.arm) h += '<p class="num" style="margin:10px 0 6px">예비대: 보병 ' + n.reserve.inf + ' · 기갑 ' + n.reserve.arm + '</p><div class="row"><button class="btn gold" data-act="place" data-arg="x"' + (own ? '' : ' disabled') + '>' + (own ? DATA.T[id].name + '에 배치' : '배치할 아군 영토 선택') + '</button></div>';
@@ -3686,7 +3695,7 @@ const UI = {
   },
   act: {
     pause() { Loop.paused = !Loop.paused; },
-    speed(a) { Loop.speed = U.clamp(+a, 1, 8); Loop.paused = false; },
+    speed(a) { Loop.speed = U.clamp(+a, 1, 10); Loop.paused = false; },
     menu() { U.$('menu').classList.toggle('open'); },
     save() { Save.write('manual'); },
     load() { UI.loadDialog(); },
@@ -3703,8 +3712,8 @@ const UI = {
     build(k) { if (!Econ.build(S.nations[S.player], UI.sel, k)) UI.toast('건설할 수 없습니다', 'bad'); },
     unbuild(i) { const q = S.nations[S.player].build; if (i === 'all') q.length = 0; else q.splice(+i, 1); },
     brush(k) { UI.setBrush(k); },
-    train(a) { const [k, c] = a.split(':'); let i = 0; while (i < +c && Econ.train(S.nations[S.player], k)) i++; if (!i) return; const n = S.nations[S.player]; UI.toast(TYPES[k].name + ' ' + i + '개 훈련 시작' + (i < +c ? ' (인력이나 한도가 모자라 ' + i + '개만)' : '') + (Loop.paused ? '. 시간을 진행하면 훈련됩니다' : ', 약 ' + Econ.trainDays(n) + '일'), 'gold'); },
-    untrain(i) { const n = S.nations[S.player], q = n.train.splice(+i, 1)[0]; if (q) n.mp += TYPES[q.type].mp; },
+    train(a) { const [k, m] = a.split(':'), c = m === 'max' ? 9999 : +m; let i = 0; while (i < +c && Econ.train(S.nations[S.player], k)) i++; if (!i) return; const n = S.nations[S.player]; UI.toast(TYPES[k].name + ' ' + i + '개 훈련 시작' + (i < c && m !== 'max' ? ' (인력이나 한도가 모자라 ' + i + '개만)' : '') + (Loop.paused ? '. 시간을 진행하면 훈련됩니다' : ', 약 ' + Econ.trainDays(n, k) + '일'), 'gold'); },
+    untrain() { const n = S.nations[S.player]; for (const q of n.train) n.mp += TYPES[q.type].mp; n.train = []; },
     rally() { if (UI.sel && S.terr[UI.sel].owner === S.player) S.nations[S.player].rally = UI.sel; },
     auto(v) { const n = S.nations[S.player]; n.auto = v === '1'; },
     place() { const n = S.nations[S.player]; for (const k of ['inf', 'arm']) if (Mil.spawn(n, k, n.reserve[k], UI.sel)) n.reserve[k] = 0; },
@@ -3742,7 +3751,7 @@ const UI = {
       if (space(e)) { e.preventDefault(); if (!e.repeat) { Sfx.init(); this.act.pause(); this.dirty = true; } }
       else if (e.code === 'Escape' && !S && !this.modalOpen) this.closeNation();
       else if (e.code === 'Escape' && S && !this.modalOpen) { if (this.brush) this.setBrush(null); else if (this.sel) this.sel = null; else this.setTab(null); this.dirty = true; }
-      else if (S && !this.modalOpen && ['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(e.code)) { this.act.speed([1, 2, 4, 8][+e.code[5] - 1]); this.dirty = true; }
+      else if (S && !this.modalOpen && ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].includes(e.code)) { this.act.speed([1, 2, 4, 8, 10][+e.code[5] - 1]); this.dirty = true; }
       else if (e.code === 'KeyP' && S && !S.over && !this.modalOpen && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) this.gather();
       else if (e.code === 'KeyB' && S && !S.over && !this.modalOpen && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) this.setBrush(this.brush || this.last);
     });
